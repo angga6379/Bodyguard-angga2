@@ -1,5 +1,5 @@
 const { default: makeWASocket, DisconnectReason, Browsers, fetchLatestWaWebVersion } = require("@whiskeysockets/baileys");
-const { Pool } = require('pg'); // Menggunakan library pg untuk PostgreSQL
+const { Pool } = require('pg');
 const pino = require("pino");
 const cron = require("node-cron");
 const fs = require("fs");
@@ -23,15 +23,14 @@ const MAX_RECONNECT_DELAY = 60000;
 // --- KONEKSI KE SUPABASE (POSTGRESQL) ---
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false } // Wajib untuk koneksi ke Supabase
+  ssl: { rejectUnauthorized: false }
 });
 
-// --- FUNGSI CUSTOM UNTUK AUTH STATE DI SUPABASE ---
+// --- FUNGSI UNTUK AUTH STATE DI SUPABASE ---
 async function useSupabaseAuthState() {
     const tableName = 'whatsapp_sessions';
     const botId = 'bodyguard-angga-bot';
 
-    // Buat tabel jika belum ada
     await pool.query(`
         CREATE TABLE IF NOT EXISTS ${tableName} (
             bot_id TEXT NOT NULL,
@@ -43,9 +42,7 @@ async function useSupabaseAuthState() {
 
     const readData = async (key) => {
         const res = await pool.query('SELECT value FROM whatsapp_sessions WHERE bot_id = $1 AND key = $2', [botId, key]);
-        if (res.rows.length > 0) {
-            return res.rows[0].value;
-        }
+        if (res.rows.length > 0) return res.rows[0].value;
         return null;
     };
 
@@ -71,9 +68,7 @@ async function useSupabaseAuthState() {
                 const data = {};
                 for (const id of ids) {
                     const value = await readData(`${type}-${id}`);
-                    if (value) {
-                        data[id] = value;
-                    }
+                    if (value) data[id] = value;
                 }
                 return data;
             },
@@ -82,11 +77,8 @@ async function useSupabaseAuthState() {
                     for (const id in data[category]) {
                         const value = data[category][id];
                         const key = `${category}-${id}`;
-                        if (value) {
-                            await writeData(value, key);
-                        } else {
-                            await removeData(key);
-                        }
+                        if (value) await writeData(value, key);
+                        else await removeData(key);
                     }
                 }
             }
@@ -100,7 +92,6 @@ async function useSupabaseAuthState() {
     return { state, saveCreds };
 }
 
-
 async function startBot() {
     if (reconnectAttempts > 0) {
         const delayMs = Math.min(2000 * Math.pow(2, reconnectAttempts), MAX_RECONNECT_DELAY);
@@ -108,7 +99,7 @@ async function startBot() {
     }
 
     try {
-        await pool.query('SELECT 1'); // Tes koneksi
+        await pool.query('SELECT 1'); 
         console.log("✅ Terhubung ke Supabase PostgreSQL!");
     } catch (err) {
         console.log("❌ Gagal konek ke Supabase:", err.message);
@@ -117,7 +108,6 @@ async function startBot() {
     }
 
     const { version } = await fetchLatestWaWebVersion();
-    // Gunakan fungsi kustom kita
     const { state, saveCreds } = await useSupabaseAuthState();
     
     const sock = makeWASocket({
@@ -165,7 +155,6 @@ async function startBot() {
             console.log(`[KONEKSI] Terputus. Status: ${statusCode || 'Unknown'}`);
 
             if (statusCode === DisconnectReason.loggedOut) {
-                // Hapus sesi dari Supabase kalau di-logout
                 await pool.query('DELETE FROM whatsapp_sessions WHERE bot_id = $1', ['bodyguard-angga-bot']);
                 reconnectAttempts = 0;
                 setTimeout(() => startBot(), 3000);
@@ -245,6 +234,16 @@ async function startBot() {
                      msg.message.documentMessage?.caption || "";
 
         if (msg.key.fromMe && !text.startsWith('.')) return; 
+        if (text) catatLog({ waktu: new Date().toISOString(), pengirim: sender, pesan: text });
+
+        await messageHandler(sock, msg, sender, text);
+        await menuCommand(sock, msg, sender, text);
+        await cekIdCommand(sock, msg, sender, text);
+        await settingsCommand(sock, msg, sender, text);
+    });
+}
+
+startBot(); (msg.key.fromMe && !text.startsWith('.')) return; 
         if (text) catatLog({ waktu: new Date().toISOString(), pengirim: sender, pesan: text });
 
         await messageHandler(sock, msg, sender, text);
